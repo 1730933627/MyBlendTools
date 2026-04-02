@@ -129,19 +129,29 @@ class MMD_OT_generate_ctrl_bones(bpy.types.Operator):
         bindings = [("bottom", 0), ("middle", 1), ("top", 2)]
         for bone_name, i in bindings:
             bpy.ops.curve.select_all(action='DESELECT')
-            bpy.ops.object.mode_set(mode='OBJECT')
-            curve_obj.data.splines[0].bezier_points[i].select_control_point = True
-            bpy.ops.object.mode_set(mode='EDIT')
+            bezier_point = curve_obj.data.splines[0].bezier_points[i]
+            bezier_point.select_control_point = True
+            bezier_point.select_left_handle = True
+            bezier_point.select_right_handle = True
             
             mod = curve_obj.modifiers.new(f"Hook_{bone_name}", 'HOOK')
             mod.object = rig_arm
             mod.subtarget = bone_name
             bpy.ops.object.hook_assign(modifier=mod.name)
-            bpy.ops.object.hook_reset(modifier=mod.name)
+            #bpy.ops.object.hook_reset(modifier=mod.name)
             bpy.ops.object.hook_recenter(modifier=mod.name)
 
         bpy.ops.object.mode_set(mode='OBJECT')
         bpy.context.view_layer.objects.active = orig_obj
+        
+        # 绑定全部完成后，再改控制柄为 ALIGNED
+        if curve_obj and curve_obj.type == 'CURVE':
+            curve = curve_obj.data
+            for spline in curve.splines:
+                if spline.type == 'BEZIER':
+                    for bp in spline.bezier_points:
+                        bp.handle_left_type = 'ALIGNED'
+                        bp.handle_right_type = 'ALIGNED'
 
         self.report({'INFO'}, "✅ 骨骼与曲线生成完成")
         return {'FINISHED'}
