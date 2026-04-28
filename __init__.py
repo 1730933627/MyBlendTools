@@ -1,6 +1,6 @@
 bl_info = {
     "name": "常用工具",
-    "version": (1, 2, 0),
+    "version": (1, 3, 0),
     "blender": (3, 6, 0),
     "category": "Object",
 }
@@ -55,6 +55,7 @@ class MMD_PT_BonePanel(bpy.types.Panel):
         layout.prop(props, "rig_armature")
         layout.operator("mmd.generate_ctrl_bones")
         layout.operator("mmd.add_spline_ik")
+        layout.operator("mmd.enable_bone_connected", icon="LINKED")
 
 
 # =========================================================
@@ -211,6 +212,7 @@ classes = [
     bone.MMD_UL_bone_groups,
     bone.MMD_OT_generate_ctrl_bones,
     bone.MMD_OT_add_spline_ik,
+    bone.MMD_OT_enable_bone_connected,
 
     # render monitor props + ops
     RenderMonitorProps,

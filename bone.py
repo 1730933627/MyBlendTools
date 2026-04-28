@@ -199,3 +199,37 @@ class MMD_OT_add_spline_ik(bpy.types.Operator):
         bpy.ops.object.mode_set(mode='OBJECT')
         self.report({'INFO'}, "✅ IK 添加完成")
         return {'FINISHED'}
+
+# ======================== 勾选骨骼相连项 ========================
+class MMD_OT_enable_bone_connected(bpy.types.Operator):
+    bl_idname = "mmd.enable_bone_connected"
+    bl_label = "勾选选中骨骼的相连项"
+    bl_description = "给选中的骨骼（若有父级）勾选「相连」选项"
+    def execute(self, context):
+        # 获取当前激活的骨骼对象
+        armature = context.active_object
+        if not armature or armature.type != 'ARMATURE':
+            self.report({'ERROR'}, "请先选择骨骼对象（ARMATURE）")
+            return {'CANCELLED'}
+
+        # 切换到编辑模式处理骨骼相连属性
+        prev_mode = armature.mode
+        bpy.ops.object.mode_set(mode='EDIT')
+
+        modified_count = 0
+        # 遍历选中的编辑模式骨骼
+        for edit_bone in armature.data.edit_bones:
+            if edit_bone.select:
+                # 有父级且未勾选相连时才处理
+                if edit_bone.parent and not edit_bone.use_connect:
+                    edit_bone.use_connect = True
+                    modified_count += 1
+
+        # 恢复之前的模式
+        bpy.ops.object.mode_set(mode=prev_mode)
+        if modified_count > 0:
+            self.report({'INFO'}, f"✅ 成功为 {modified_count} 个骨骼勾选相连项")
+        else:
+            self.report({'INFO'}, "ℹ️ 没有需要修改的骨骼（无父级/已勾选相连）")
+        return {'FINISHED'}
+        
