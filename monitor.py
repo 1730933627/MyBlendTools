@@ -3,6 +3,9 @@ import threading
 import time
 import json
 import asyncio
+import os
+import sys
+import platform
 
 # =========================================================
 # 全局状态
@@ -54,6 +57,19 @@ def format_time(sec):
     s = int(sec % 60)
     return f"00:{m:02d}:{s:02d}"
 
+def shutdown_system():
+    sys_plat = platform.system()
+    try:
+        if sys_plat == "Windows":
+            os.system("shutdown /s /t 5")
+        elif sys_plat == "Linux":
+            os.system("shutdown -h now")
+        elif sys_plat == "Darwin":
+            os.system("osascript -e 'tell app \"System Events\" to shut down'")
+        return True, "关机指令已下发"
+    except Exception as e:
+        return False, f"关机失败：{str(e)}"
+
 # =========================================================
 # 渲染计时
 # =========================================================
@@ -103,6 +119,32 @@ def on_render_frame_end(scene):
     STATE["frame_time_sec"] = round(frame_time, 2)
     STATE["eta_str"] = eta_str
     STATE["eta_seconds"] = round(eta_sec, 2)
+
+def on_render_complete(scene):
+    if not STATE["running"]:
+        return
+    props = scene.render_monitor
+
+    # 保存开关为True才执行保存
+    if props.auto_save_after_render:
+        try:
+            if bpy.data.filepath:
+                bpy.ops.wm.save_mainfile()
+                print("[渲染结束] 已自动保存工程")
+            else:
+                print("[渲染结束] 文件未保存过，跳过保存")
+        except Exception as e:
+            print(f"自动保存异常: {e}")
+    else:
+        print("[渲染结束] 自动保存已关闭，跳过保存")
+
+    # 关机开关为True才执行关机
+    if props.auto_shutdown_after_render:
+        print("[渲染结束] 准备关机")
+        ok, msg = shutdown_system()
+        print(msg)
+    else:
+        print("[渲染结束] 自动关机已关闭，不执行关机")
 
 # =========================================================
 # HTTP / WebSocket
@@ -154,7 +196,8 @@ def start():
         bpy.app.handlers.render_pre.append(on_render_frame_start)
     if on_render_frame_end not in bpy.app.handlers.render_post:
         bpy.app.handlers.render_post.append(on_render_frame_end)
-
+    if on_render_complete not in bpy.app.handlers.render_complete:
+        bpy.app.handlers.render_complete.append(on_render_complete)
     global server_thread
     if STATE["mode"] == "HTTP":
         server_thread = threading.Thread(target=run_http, daemon=True)
@@ -169,5 +212,7 @@ def stop():
             bpy.app.handlers.render_pre.remove(on_render_frame_start)
         if on_render_frame_end in bpy.app.handlers.render_post:
             bpy.app.handlers.render_post.remove(on_render_frame_end)
+        if on_render_complete in bpy.app.handlers.render_complete:
+            bpy.app.handlers.render_complete.remove(on_render_complete)
     except:
         pass

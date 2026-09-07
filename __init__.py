@@ -126,6 +126,12 @@ class MMD_PT_RenderMonitorPanel(bpy.types.Panel):
         eta_str = monitor.STATE.get("eta_str", "N/A")
         layout.label(text=f"预计剩余时间（ETA）：{eta_str}")
 
+        layout.separator()
+        layout.label(text="渲染完成后操作设置：")
+        props = scene.render_monitor
+        layout.prop(props, "auto_save_after_render", toggle=True)
+        layout.prop(props, "auto_shutdown_after_render", toggle=True)
+
 
 # =========================================================
 # 关于面板（保持不变）
@@ -157,6 +163,16 @@ class RenderMonitorProps(bpy.types.PropertyGroup):
             ("WS", "WebSocket", ""),
         ],
         default="HTTP"
+    )
+    auto_save_after_render: BoolProperty(
+        name="渲染完成自动保存",
+        default=False,
+        description="勾选：渲染全部完成自动保存工程；取消勾选：不保存"
+    )
+    auto_shutdown_after_render: BoolProperty(
+        name="渲染完成自动关机",
+        default=False,
+        description="勾选：渲染全部完成自动关机；取消勾选：不关机"
     )
 
 
