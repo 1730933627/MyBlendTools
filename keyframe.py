@@ -1,8 +1,12 @@
+"""
+关键帧工具模块
+放大关键帧、智能移动关键帧链。
+"""
 import bpy
 from bpy.props import BoolProperty
 
+
 # ======================== 关键帧核心函数 ========================
-# 放大关键帧
 def scale_keyframes(obj, scale_factor=2):
     if not obj.animation_data or not obj.animation_data.action:
         return
@@ -20,7 +24,7 @@ def scale_keyframes(obj, scale_factor=2):
             kp.handle_left.x = (kp.handle_left.x - min_frame) * scale_factor + min_frame
             kp.handle_right.x = (kp.handle_right.x - min_frame) * scale_factor + min_frame
 
-# 智能移动关键帧
+
 def shift_last_in_chain(obj):
     moved_frames = set()
     if not obj.animation_data or not obj.animation_data.action:
@@ -29,7 +33,6 @@ def shift_last_in_chain(obj):
     action = obj.animation_data.action
     frame_map = {}
 
-    # 收集关键帧位置
     for fc in action.fcurves:
         for kp in fc.keyframe_points:
             frame = round(kp.co.x)
@@ -49,14 +52,13 @@ def shift_last_in_chain(obj):
                 kp.handle_right.x += 1
                 moved_frames.add(current)
 
-    # 全部选中用于可视化
     for fc in action.fcurves:
         for kp in fc.keyframe_points:
             kp.select_control_point = True
 
     return moved_frames
 
-# 处理对象（包含子级选项）
+
 def process_object(obj, include_children=False):
     moved_total = set()
     moved_total.update(shift_last_in_chain(obj))
@@ -67,7 +69,8 @@ def process_object(obj, include_children=False):
 
     return moved_total
 
-# ======================== 关键帧操作类 ========================
+
+# ======================== 运算符 ========================
 class KF_OT_Scale(bpy.types.Operator):
     bl_idname = "kf.scale_keyframes"
     bl_label = "放大关键帧"
@@ -86,6 +89,7 @@ class KF_OT_Scale(bpy.types.Operator):
 
         self.report({'INFO'}, "关键帧已放大")
         return {'FINISHED'}
+
 
 class KF_OT_ShiftChain(bpy.types.Operator):
     bl_idname = "kf.shift_keyframes"
@@ -107,9 +111,46 @@ class KF_OT_ShiftChain(bpy.types.Operator):
         else:
             self.report({'INFO'}, "没有需要移动的关键帧")
 
-        # 弹窗提示
         def draw(self, context):
             self.layout.label(text="操作已完成！")
 
         context.window_manager.popup_menu(draw, title="提示", icon='INFO')
         return {'FINISHED'}
+
+
+# ======================== 面板 ========================
+class MMD_PT_KeyframePanel(bpy.types.Panel):
+    bl_label = "关键帧工具"
+    bl_space_type = 'VIEW_3D'
+    bl_region_type = 'UI'
+    bl_category = "MMD工具"
+
+    def draw(self, context):
+        layout = self.layout
+        layout.prop(context.scene, "kf_include_children", toggle=True)
+        layout.operator("kf.scale_keyframes", icon="FULLSCREEN_ENTER")
+        layout.operator("kf.shift_keyframes", icon="TIME")
+
+
+# ======================== 注册 ========================
+classes = [
+    KF_OT_Scale,
+    KF_OT_ShiftChain,
+    MMD_PT_KeyframePanel,
+]
+
+
+def register():
+    for cls in classes:
+        bpy.utils.register_class(cls)
+    bpy.types.Scene.kf_include_children = BoolProperty(
+        name="同时处理子级",
+        description="同时处理子级相机",
+        default=True,
+    )
+
+
+def unregister():
+    del bpy.types.Scene.kf_include_children
+    for cls in reversed(classes):
+        bpy.utils.unregister_class(cls)

@@ -1,3 +1,7 @@
+"""
+渲染监视模块
+HTTP / WebSocket 服务，实时推送渲染进度。
+"""
 import bpy
 import threading
 import time
@@ -6,6 +10,8 @@ import asyncio
 import os
 import sys
 import platform
+from bpy.props import BoolProperty, PointerProperty, EnumProperty
+
 
 # =========================================================
 # 全局状态
@@ -29,6 +35,7 @@ server_thread = None
 ws_loop = None
 frame_start_time = 0.0
 
+
 # =========================================================
 # 工具函数
 # =========================================================
@@ -50,12 +57,14 @@ def format_eta(sec):
     parts.append(f"{seconds}s")
     return " ".join(parts)
 
+
 def format_time(sec):
     if sec <= 0:
         return "00:00:00"
     m = int(sec // 60)
     s = int(sec % 60)
     return f"00:{m:02d}:{s:02d}"
+
 
 def shutdown_system():
     sys_plat = platform.system()
@@ -70,12 +79,14 @@ def shutdown_system():
     except Exception as e:
         return False, f"关机失败：{str(e)}"
 
+
 # =========================================================
 # 渲染计时
 # =========================================================
 def on_render_frame_start(scene):
     global frame_start_time
     frame_start_time = time.time()
+
 
 def on_render_frame_end(scene):
     if not STATE["running"]:
@@ -100,7 +111,6 @@ def on_render_frame_end(scene):
     eta_sec = frame_time * remaining
     eta_str = format_eta(eta_sec)
 
-    # 控制台输出
     print("渲染引擎：", engine_name)
     print("当前帧：", frame_current)
     print("帧范围：", frame_start, "/", frame_end)
@@ -109,7 +119,6 @@ def on_render_frame_end(scene):
     print("预计剩余时间（ETA）：", eta_str)
     print("-" * 40)
 
-    # 更新状态（全部保留2位小数）
     STATE["engine"] = engine_name
     STATE["frame_current"] = frame_current
     STATE["frame_start"] = frame_start
@@ -120,12 +129,12 @@ def on_render_frame_end(scene):
     STATE["eta_str"] = eta_str
     STATE["eta_seconds"] = round(eta_sec, 2)
 
+
 def on_render_complete(scene):
     if not STATE["running"]:
         return
     props = scene.render_monitor
 
-    # 保存开关为True才执行保存
     if props.auto_save_after_render:
         try:
             if bpy.data.filepath:
@@ -138,13 +147,13 @@ def on_render_complete(scene):
     else:
         print("[渲染结束] 自动保存已关闭，跳过保存")
 
-    # 关机开关为True才执行关机
     if props.auto_shutdown_after_render:
         print("[渲染结束] 准备关机")
         ok, msg = shutdown_system()
         print(msg)
     else:
         print("[渲染结束] 自动关机已关闭，不执行关机")
+
 
 # =========================================================
 # HTTP / WebSocket
@@ -160,6 +169,7 @@ def run_http():
     except:
         pass
 
+
 async def ws_handler(websocket):
     while STATE["running"]:
         try:
@@ -168,11 +178,13 @@ async def ws_handler(websocket):
         except:
             break
 
+
 async def ws_main():
     import websockets
     async with websockets.serve(ws_handler, "127.0.0.1", 8765):
         while STATE["running"]:
             await asyncio.sleep(1)
+
 
 def run_ws():
     try:
@@ -183,6 +195,7 @@ def run_ws():
         ws_loop.run_until_complete(ws_main())
     except:
         pass
+
 
 # =========================================================
 # 启动 / 停止
@@ -205,6 +218,7 @@ def start():
         server_thread = threading.Thread(target=run_ws, daemon=True)
     server_thread.start()
 
+
 def stop():
     STATE["running"] = False
     try:
@@ -216,3 +230,152 @@ def stop():
             bpy.app.handlers.render_complete.remove(on_render_complete)
     except:
         pass
+
+
+# =========================================================
+# 属性组
+# =========================================================
+class RenderMonitorProps(bpy.types.PropertyGroup):
+    mode: EnumProperty(
+        name="Mode",
+        items=[
+            ("HTTP", "HTTP", ""),
+            ("WS", "WebSocket", ""),
+        ],
+        default="HTTP"
+    )
+    auto_save_after_render: BoolProperty(
+        name="渲染完成自动保存",
+        default=False,
+        description="勾选：渲染全部完成自动保存工程；取消勾选：不保存"
+    )
+    auto_shutdown_after_render: BoolProperty(
+        name="渲染完成自动关机",
+        default=False,
+        description="勾选：渲染全部完成自动关机；取消勾选：不关机"
+    )
+
+
+# =========================================================
+# 运算符
+# =========================================================
+class RENDERMONITOR_OT_start(bpy.types.Operator):
+    bl_idname = "rendermonitor.start"
+    bl_label = "Start"
+
+    def execute(self, context):
+        STATE["mode"] = context.scene.render_monitor.mode
+        start()
+        self.report({'INFO'}, f"Render Monitor Started ({STATE['mode']} mode)")
+        return {"FINISHED"}
+
+
+class RENDERMONITOR_OT_stop(bpy.types.Operator):
+    bl_idname = "rendermonitor.stop"
+    bl_label = "Stop"
+
+    def execute(self, context):
+        stop()
+        self.report({'INFO'}, "Render Monitor Stopped")
+        return {"FINISHED"}
+
+
+class RENDERMONITOR_OT_InstallDeps(bpy.types.Operator):
+    bl_idname = "rendermonitor.install_deps"
+    bl_label = "安装依赖"
+    bl_description = "自动安装Flask和WebSockets依赖库"
+
+    def execute(self, context):
+        from . import download
+        msg = download.check_and_install_dependencies()
+        self.report({'INFO'}, msg)
+        return {'FINISHED'}
+
+
+# =========================================================
+# 面板
+# =========================================================
+class MMD_PT_RenderMonitorPanel(bpy.types.Panel):
+    bl_label = "渲染监视"
+    bl_space_type = 'VIEW_3D'
+    bl_region_type = 'UI'
+    bl_category = "MMD工具"
+
+    def draw(self, context):
+        layout = self.layout
+        scene = context.scene
+        props = scene.render_monitor
+
+        layout.label(text=f"启动服务需要安装模块,默认端口8765")
+
+        # 状态灯
+        is_running = STATE.get("running", False)
+        row = layout.row()
+        if is_running:
+            row.alert = False
+            row.label(text="RUNNING", icon='CHECKMARK')
+        else:
+            row.alert = True
+            row.label(text="STOPPED", icon='X')
+
+        # 模式 + 控制
+        layout.prop(props, "mode")
+        layout.separator()
+
+        row = layout.row()
+        row.operator("rendermonitor.start", icon="PLAY")
+        row.operator("rendermonitor.stop", icon="PAUSE")
+        layout.separator()
+
+        engine = STATE.get('engine', scene.render.engine)
+        layout.label(text=f"渲染引擎：{engine}")
+
+        frame_current = STATE.get('frame_current', scene.frame_current)
+        layout.label(text=f"当前帧：{frame_current}")
+
+        frame_start = STATE.get('frame_start', scene.frame_start)
+        frame_end = STATE.get('frame_end', scene.frame_end)
+        layout.label(text=f"帧范围：{frame_start} / {frame_end}")
+
+        progress = STATE.get("frame_progress", 0.0)
+        layout.label(text=f"进度：{progress:.2f}%")
+
+        frame_time = STATE.get("frame_time_sec", 0.0)
+        if frame_time > 0:
+            layout.label(text=f"当前帧耗时：{format_time(frame_time)}")
+        else:
+            layout.label(text="当前帧耗时：00:00:00")
+
+        eta_str = STATE.get("eta_str", "N/A")
+        layout.label(text=f"预计剩余时间（ETA）：{eta_str}")
+
+        layout.separator()
+        layout.label(text="渲染完成后操作设置：")
+        layout.prop(props, "auto_save_after_render", toggle=True)
+        layout.prop(props, "auto_shutdown_after_render", toggle=True)
+
+
+# =========================================================
+# 注册
+# =========================================================
+classes = [
+    RenderMonitorProps,
+    RENDERMONITOR_OT_start,
+    RENDERMONITOR_OT_stop,
+    RENDERMONITOR_OT_InstallDeps,
+    MMD_PT_RenderMonitorPanel,
+]
+
+
+def register():
+    for cls in classes:
+        bpy.utils.register_class(cls)
+    bpy.types.Scene.render_monitor = PointerProperty(type=RenderMonitorProps)
+
+
+def unregister():
+    # 停止服务并移除 handler
+    stop()
+    del bpy.types.Scene.render_monitor
+    for cls in reversed(classes):
+        bpy.utils.unregister_class(cls)
