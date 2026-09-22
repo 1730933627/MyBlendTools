@@ -162,12 +162,47 @@ def run_http():
     try:
         from flask import Flask, jsonify
         app = Flask(__name__)
+
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        template_path = os.path.join(base_dir, "monitor_template.html")
+
         @app.route("/")
         def index():
             return jsonify(STATE)
-        app.run(host="127.0.0.1", port=8765, debug=False, use_reloader=False)
-    except:
-        pass
+
+        @app.route("/info")
+        def info_page():
+            # 读取html模板
+            with open(template_path, "r", encoding="utf-8") as f:
+                tpl = f.read()
+
+            if STATE["running"]:
+                status_tag = '<span class="running-tag">运行中</span>'
+            else:
+                status_tag = '<span class="stop-tag">已停止</span>'
+
+            engine_text = STATE["engine"] or "未开始渲染"
+            progress_val = STATE["frame_progress"]
+
+            html_out = tpl
+            html_out = html_out.replace("__STATUS_TAG__", status_tag)
+            html_out = html_out.replace("__MODE__", STATE["mode"])
+            html_out = html_out.replace("__ENGINE__", engine_text)
+            html_out = html_out.replace("__PROGRESS_VAL__", f"{progress_val:.2f}")
+            html_out = html_out.replace("__PROGRESS_TEXT__", f"{progress_val:.2f}")
+            html_out = html_out.replace("__FRAME_CURRENT__", str(STATE["frame_current"]))
+            html_out = html_out.replace("__FRAME_START__", str(STATE["frame_start"]))
+            html_out = html_out.replace("__FRAME_END__", str(STATE["frame_end"]))
+            html_out = html_out.replace("__FRAME_TOTAL__", str(STATE["frame_total"]))
+            html_out = html_out.replace("__FRAME_TIME_SEC__", f"{STATE['frame_time_sec']:.2f}")
+            html_out = html_out.replace("__ETA_STR__", STATE["eta_str"])
+            html_out = html_out.replace("__ETA_SECONDS__", f"{STATE['eta_seconds']:.1f}")
+
+            return html_out
+
+        app.run(host="0.0.0.0", port=8765, debug=False, use_reloader=False)
+    except Exception as e:
+        print(f"[HTTP ERROR] {e}")
 
 
 async def ws_handler(websocket):
@@ -181,7 +216,7 @@ async def ws_handler(websocket):
 
 async def ws_main():
     import websockets
-    async with websockets.serve(ws_handler, "127.0.0.1", 8765):
+    async with websockets.serve(ws_handler, "0.0.0.0", 8765):
         while STATE["running"]:
             await asyncio.sleep(1)
 

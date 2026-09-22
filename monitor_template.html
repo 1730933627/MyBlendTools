@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blender渲染监视器</title>
+    <style>
+        :root {
+            --bg: #181a20;
+            --card-bg: #242730;
+            --text: #e6e6e6;
+            --text‑secondary: #b0b8c4;
+            --border: #333844;
+            --accent: #72b6ff;
+            --progress‑grad1: #3684ff;
+            --progress‑grad2: #42c9ff;
+        }
+        /* 白天主题 */
+        html.light {
+            --bg: #f4f6f9;
+            --card-bg: #ffffff;
+            --text: #222428;
+            --text‑secondary: #555962;
+            --border: #dde2eb;
+            --accent: #2478d8;
+            --progress‑grad1: #2b78e4;
+            --progress‑grad2: #33b1ff;
+        }
+        * {
+            margin:0;
+            padding:0;
+            box-sizing:border-box;
+        }
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            padding:20px;
+            max-width:600px;
+            margin:0 auto;
+            transition: background 0.3s, color 0.3s;
+        }
+        .card {
+            background: var(--card-bg);
+            border-radius:14px;
+            padding:24px;
+            box-shadow:0 8px 24px rgba(0,0,0,0.15);
+        }
+        /* 头部容器：标题+按钮 */
+        .header-wrap {
+            display:flex;
+            justify-content:space-between;
+            align-items:center;
+        }
+        h1 {
+            font-size:22px;
+            color: var(--accent);
+        }
+        #themeBtn {
+            padding:6px 10px;
+            border-radius:8px;
+            border:1px solid var(--border);
+            font-size:14px;
+            cursor:pointer;
+            background:var(--card-bg);
+            color:var(--text);
+            user-select: none;
+            -webkit-user-select: none;
+            outline: none;
+            transition: background 0.2s;
+        }
+        #themeBtn:active{
+            background: var(--border);
+        }
+        #themeBtn:focus-visible{
+            box-shadow: 0 0 0 2px var(--accent);
+        }
+        /* 分割线，分隔头部与下方内容 */
+        .divider {
+            border:none;
+            height:1px;
+            background-color: var(--border);
+            margin:18px 0;
+        }
+        .status-row {
+            display:flex;
+            align-items:center;
+            justify-content:space-between;
+            padding:12px 0;
+            border-bottom:1px solid var(--border);
+        }
+        .status-row:last-child {
+            border-bottom:none;
+        }
+        .label {
+            font-size:15px;
+            color: var(--text‑secondary);
+        }
+        .value {
+            font-size:15px;
+            font-weight:500;
+        }
+        .running-tag {
+            display:inline-block;
+            padding:4px 10px;
+            border-radius:6px;
+            background:#277e47;
+            color:#fff;
+        }
+        .stop-tag {
+            display:inline-block;
+            padding:4px 10px;
+            border-radius:6px;
+            background:#882c2c;
+            color:#fff;
+        }
+        .progress-wrap {
+            margin:20px 0;
+        }
+        .progress-bar-bg {
+            width:100%;
+            height:14px;
+            background:var(--border);
+            border-radius:7px;
+            overflow:hidden;
+        }
+        .progress-bar-fill {
+            height:100%;
+            background:linear-gradient(90deg,var(--progress‑grad1),var(--progress‑grad2));
+            transition: width 0.4s ease;
+        }
+        .progress-text {
+            text-align:center;
+            margin-top:8px;
+            font-size:16px;
+            font-weight:bold;
+            color:var(--accent);
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <!--头部容器：标题+切换按钮 -->
+        <div class="header-wrap">
+            <h1>Blender 渲染监视</h1>
+            <button id="themeBtn"></button>
+        </div>
+        <!--分割线：隔开头部和下方状态内容-->
+        <hr class="divider">
+
+        <div class="status-row">
+            <span class="label">服务状态</span>
+            <span class="value">__STATUS_TAG__</span>
+        </div>
+        <div class="status-row">
+            <span class="label">通信模式</span>
+            <span class="value">__MODE__</span>
+        </div>
+        <div class="status-row">
+            <span class="label">渲染引擎</span>
+            <span class="value">__ENGINE__</span>
+        </div>
+
+        <div class="progress-wrap">
+            <div class="progress-bar-bg">
+                <div class="progress-bar-fill" style="width:__PROGRESS_VAL__%"></div>
+            </div>
+            <div class="progress-text">__PROGRESS_TEXT__ %</div>
+        </div>
+
+        <div class="status-row">
+            <span class="label">当前帧</span>
+            <span class="value">__FRAME_CURRENT__</span>
+        </div>
+        <div class="status-row">
+            <span class="label">帧范围(起始‑结束)</span>
+            <span class="value">__FRAME_START__ ～ __FRAME_END__</span>
+        </div>
+        <div class="status-row">
+            <span class="label">总帧数</span>
+            <span class="value">__FRAME_TOTAL__</span>
+        </div>
+        <div class="status-row">
+            <span class="label">本帧耗时(秒)</span>
+            <span class="value">__FRAME_TIME_SEC__ s</span>
+        </div>
+        <div class="status-row">
+            <span class="label">预计剩余时间</span>
+            <span class="value">__ETA_STR__</span>
+        </div>
+        <div class="status-row">
+            <span class="label">剩余秒数</span>
+            <span class="value">__ETA_SECONDS__ s</span>
+        </div>
+    </div>
+
+<script>
+const html = document.documentElement;
+const btn = document.getElementById('themeBtn');
+
+let isLight = localStorage.getItem("theme") === "light";
+
+function applyTheme(){
+    if(isLight){
+        html.classList.add("light");
+        btn.textContent = "夜间模式";
+    }else{
+        html.classList.remove("light");
+        btn.textContent = "白天模式";
+    }
+}
+applyTheme();
+
+btn.onclick = function(){
+    isLight = !isLight;
+    localStorage.setItem("theme", isLight ? "light":"dark");
+    applyTheme();
+};
+</script>
+</body>
+</html>
