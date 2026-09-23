@@ -31,9 +31,11 @@ STATE = {
     "eta_seconds": 0.0
 }
 
+http_thread = None
 server_thread = None
 ws_loop = None
 frame_start_time = 0.0
+ws_connections = set()
 
 
 # =========================================================
@@ -128,6 +130,9 @@ def on_render_frame_end(scene):
     STATE["frame_time_sec"] = round(frame_time, 2)
     STATE["eta_str"] = eta_str
     STATE["eta_seconds"] = round(eta_sec, 2)
+    global ws_loop
+    if ws_loop is not None and STATE["mode"] == "WS":
+        asyncio.run_coroutine_threadsafe(broadcast_state(), ws_loop)
 
 
 def on_render_complete(scene):
@@ -199,27 +204,39 @@ def run_http():
             html_out = html_out.replace("__ETA_SECONDS__", f"{STATE['eta_seconds']:.1f}")
 
             return html_out
-
+        # HTTP固定8765，永远启动
         app.run(host="0.0.0.0", port=8765, debug=False, use_reloader=False)
     except Exception as e:
         print(f"[HTTP ERROR] {e}")
 
-
 async def ws_handler(websocket):
-    while STATE["running"]:
-        try:
-            await websocket.send(json.dumps(STATE))
-            await asyncio.sleep(0.5)
-        except:
-            break
-
+    # 新客户端加入集合
+    ws_connections.add(websocket)
+    try:
+        # 保持连接，不再主动循环发数据；等待服务端事件推送
+        await websocket.wait_closed()
+    finally:
+        # 连接断开移除
+        ws_connections.discard(websocket)
 
 async def ws_main():
     import websockets
-    async with websockets.serve(ws_handler, "0.0.0.0", 8765):
+    ws_connections.clear()
+    async with websockets.serve(ws_handler, "0.0.0.0", 8766):
         while STATE["running"]:
             await asyncio.sleep(1)
 
+async def broadcast_state():
+    """向所有已连接ws客户端发送当前STATE，帧渲染完成调用"""
+    if not ws_connections:
+        return
+    payload = json.dumps(STATE)
+    # 遍历所有连接发送，失败的忽略
+    for ws in list(ws_connections):
+        try:
+            await ws.send(payload)
+        except Exception:
+            ws_connections.discard(ws)
 
 def run_ws():
     try:
@@ -228,8 +245,8 @@ def run_ws():
         ws_loop = asyncio.new_event_loop()
         asyncio.set_event_loop(ws_loop)
         ws_loop.run_until_complete(ws_main())
-    except:
-        pass
+    except Exception as e:
+        print(f"[WS ERROR] {e}")
 
 
 # =========================================================
@@ -239,19 +256,22 @@ def start():
     if STATE["running"]:
         return
     STATE["running"] = True
-
     if on_render_frame_start not in bpy.app.handlers.render_pre:
         bpy.app.handlers.render_pre.append(on_render_frame_start)
     if on_render_frame_end not in bpy.app.handlers.render_post:
         bpy.app.handlers.render_post.append(on_render_frame_end)
     if on_render_complete not in bpy.app.handlers.render_complete:
         bpy.app.handlers.render_complete.append(on_render_complete)
-    global server_thread
-    if STATE["mode"] == "HTTP":
-        server_thread = threading.Thread(target=run_http, daemon=True)
-    else:
+
+    # 永远启动HTTP服务8765，提供网页和json接口
+    global http_thread, server_thread
+    http_thread = threading.Thread(target=run_http, daemon=True)
+    http_thread.start()
+
+    # WS模式额外启动websockets服务8766
+    if STATE["mode"] == "WS":
         server_thread = threading.Thread(target=run_ws, daemon=True)
-    server_thread.start()
+        server_thread.start()
 
 
 def stop():
@@ -261,10 +281,11 @@ def stop():
             bpy.app.handlers.render_pre.remove(on_render_frame_start)
         if on_render_frame_end in bpy.app.handlers.render_post:
             bpy.app.handlers.render_post.remove(on_render_frame_end)
-        if on_render_complete in bpy.app.handlers.render_complete:
+        if on_render_complete not in bpy.app.handlers.render_complete:
             bpy.app.handlers.render_complete.remove(on_render_complete)
     except:
         pass
+    ws_connections.clear()
 
 
 # =========================================================

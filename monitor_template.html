@@ -136,6 +136,12 @@
             font-weight:bold;
             color:var(--accent);
         }
+        /* ws连接状态提示 */
+        .ws-state {
+            font-size:12px;
+            color:var(--text‑secondary);
+            margin-top:6px;
+        }
     </style>
 </head>
 <body>
@@ -150,54 +156,54 @@
 
         <div class="status-row">
             <span class="label">服务状态</span>
-            <span class="value">__STATUS_TAG__</span>
+            <span class="value" data-bind="running">__STATUS_TAG__</span>
         </div>
         <div class="status-row">
             <span class="label">通信模式</span>
-            <span class="value">__MODE__</span>
+            <span class="value" data-bind="mode">__MODE__</span>
         </div>
         <div class="status-row">
             <span class="label">渲染引擎</span>
-            <span class="value">__ENGINE__</span>
+            <span class="value" data-bind="engine">__ENGINE__</span>
         </div>
 
         <div class="progress-wrap">
             <div class="progress-bar-bg">
-                <div class="progress-bar-fill" style="width:__PROGRESS_VAL__%"></div>
+                <div class="progress-bar-fill" data-bind-style="width" style="width:__PROGRESS_VAL__%"></div>
             </div>
-            <div class="progress-text">__PROGRESS_TEXT__ %</div>
+            <div class="progress-text" data-bind-text>__PROGRESS_TEXT__ %</div>
         </div>
 
         <div class="status-row">
             <span class="label">当前帧</span>
-            <span class="value">__FRAME_CURRENT__</span>
+            <span class="value" data-bind="frame_current">__FRAME_CURRENT__</span>
         </div>
         <div class="status-row">
             <span class="label">帧范围(起始‑结束)</span>
-            <span class="value">__FRAME_START__ ～ __FRAME_END__</span>
+            <span class="value" data-bind-range>__FRAME_START__ ～ __FRAME_END__</span>
         </div>
         <div class="status-row">
             <span class="label">总帧数</span>
-            <span class="value">__FRAME_TOTAL__</span>
+            <span class="value" data-bind="frame_total">__FRAME_TOTAL__</span>
         </div>
         <div class="status-row">
             <span class="label">本帧耗时(秒)</span>
-            <span class="value">__FRAME_TIME_SEC__ s</span>
+            <span class="value" data-bind="frame_time_sec">__FRAME_TIME_SEC__ s</span>
         </div>
         <div class="status-row">
             <span class="label">预计剩余时间</span>
-            <span class="value">__ETA_STR__</span>
+            <span class="value" data-bind="eta_str">__ETA_STR__</span>
         </div>
         <div class="status-row">
             <span class="label">剩余秒数</span>
-            <span class="value">__ETA_SECONDS__ s</span>
+            <span class="value" data-bind="eta_seconds">__ETA_SECONDS__ s</span>
         </div>
+        <div class="ws-state" id="wsConnState">WebSocket：连接中…</div>
     </div>
 
 <script>
 const html = document.documentElement;
 const btn = document.getElementById('themeBtn');
-
 let isLight = localStorage.getItem("theme") === "light";
 
 function applyTheme(){
@@ -216,6 +222,80 @@ btn.onclick = function(){
     localStorage.setItem("theme", isLight ? "light":"dark");
     applyTheme();
 };
+
+// -------- WebSocket 实时更新 --------
+let ws = null;
+let reconnectTimer = null;
+const wsConnState = document.getElementById("wsConnState");
+
+function getWsUrl(){
+    const loc = window.location;
+    const proto = loc.protocol === "https:" ? "wss:" : "ws:";
+    // WS端口固定8766
+    return `${proto}//${loc.hostname}:8766`;
+}
+
+function connectWs(){
+    if(ws) {
+        try{ ws.close(); }catch(e){}
+    }
+    wsConnState.textContent = "WebSocket：连接中…";
+    ws = new WebSocket(getWsUrl());
+
+    ws.onopen = ()=>{
+        wsConnState.textContent = "WebSocket：已连接";
+    };
+
+    ws.onmessage = (evt)=>{
+        const state = JSON.parse(evt.data);
+        renderState(state);
+    };
+
+    ws.onclose = ()=>{
+        wsConnState.textContent = "WebSocket：已断开，即将重连";
+        // 自动重连
+        clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(connectWs,2000);
+    };
+
+    ws.onerror = (err)=>{
+        wsConnState.textContent = "WebSocket：连接错误";
+    };
+}
+
+// 使用收到的state更新页面DOM
+function renderState(st){
+    // 运行状态标签
+    const runningEl = document.querySelector('[data-bind="running"]');
+    if(st.running){
+        runningEl.innerHTML = '<span class="running-tag">运行中</span>';
+    }else{
+        runningEl.innerHTML = '<span class="stop-tag">已停止</span>';
+    }
+
+    document.querySelector('[data-bind="mode"]').textContent = st.mode;
+    document.querySelector('[data-bind="engine"]').textContent = st.engine || "未开始渲染";
+
+    const progressVal = st.frame_progress;
+    document.querySelector('[data-bind-style="width"]').style.width = progressVal.toFixed(2)+"%";
+    document.querySelector('[data-bind-text]').textContent = progressVal.toFixed(2)+" %";
+
+    document.querySelector('[data-bind="frame_current"]').textContent = st.frame_current;
+    document.querySelector('[data-bind-range]').textContent = `${st.frame_start} ～ ${st.frame_end}`;
+    document.querySelector('[data-bind="frame_total"]').textContent = st.frame_total;
+    document.querySelector('[data-bind="frame_time_sec"]').textContent = st.frame_time_sec.toFixed(2)+" s";
+    document.querySelector('[data-bind="eta_str"]').textContent = st.eta_str;
+    document.querySelector('[data-bind="eta_seconds"]').textContent = st.eta_seconds.toFixed(1)+" s";
+}
+
+// 页面打开就连接ws
+connectWs();
+
+// 页面卸载清理
+window.addEventListener('beforeunload',()=>{
+    clearTimeout(reconnectTimer);
+    if(ws) ws.close();
+});
 </script>
 </body>
 </html>
