@@ -245,7 +245,10 @@ class MMD_PT_BonePanel(bpy.types.Panel):
     bl_label = "MMD骨骼工具"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
-    bl_category = "MMD工具"
+    bl_idname = "YANLIN_PT_MMDBoneTools"
+    bl_category = "MMD"
+    bl_order = 1002
+    bl_options = {'DEFAULT_CLOSED'}
 
     def draw(self, context):
         layout = self.layout
@@ -279,12 +282,13 @@ classes = [
 
 
 def register():
-    for cls in classes:
-        bpy.utils.register_class(cls)
-    bpy.types.Scene.mmd_tools_props = PointerProperty(type=MMDToolsProperties)
+    from ._registration import register_classes
+    register_classes(classes)
+    if not hasattr(bpy.types.Scene, 'mmd_tools_props'):
+        bpy.types.Scene.mmd_tools_props = PointerProperty(type=MMDToolsProperties)
 
 
 def unregister():
-    del bpy.types.Scene.mmd_tools_props
-    for cls in reversed(classes):
-        bpy.utils.unregister_class(cls)
+    from ._registration import remove_scene_property, unregister_classes
+    remove_scene_property('mmd_tools_props')
+    unregister_classes(classes)

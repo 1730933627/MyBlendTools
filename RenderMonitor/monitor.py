@@ -281,7 +281,7 @@ def stop():
             bpy.app.handlers.render_pre.remove(on_render_frame_start)
         if on_render_frame_end in bpy.app.handlers.render_post:
             bpy.app.handlers.render_post.remove(on_render_frame_end)
-        if on_render_complete not in bpy.app.handlers.render_complete:
+        if on_render_complete in bpy.app.handlers.render_complete:
             bpy.app.handlers.render_complete.remove(on_render_complete)
     except:
         pass
@@ -355,7 +355,7 @@ class MMD_PT_RenderMonitorPanel(bpy.types.Panel):
     bl_label = "渲染监视"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
-    bl_category = "MMD工具"
+    bl_category = "渲染监视"
 
     def draw(self, context):
         layout = self.layout
@@ -424,14 +424,15 @@ classes = [
 
 
 def register():
-    for cls in classes:
-        bpy.utils.register_class(cls)
-    bpy.types.Scene.render_monitor = PointerProperty(type=RenderMonitorProps)
+    from ._registration import register_classes
+    register_classes(classes)
+    if not hasattr(bpy.types.Scene, 'render_monitor'):
+        bpy.types.Scene.render_monitor = PointerProperty(type=RenderMonitorProps)
 
 
 def unregister():
+    from ._registration import remove_scene_property, unregister_classes
     # 停止服务并移除 handler
     stop()
-    del bpy.types.Scene.render_monitor
-    for cls in reversed(classes):
-        bpy.utils.unregister_class(cls)
+    remove_scene_property('render_monitor')
+    unregister_classes(classes)

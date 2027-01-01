@@ -123,7 +123,10 @@ class MMD_PT_KeyframePanel(bpy.types.Panel):
     bl_label = "关键帧工具"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
-    bl_category = "MMD工具"
+    bl_idname = "YANLIN_PT_MMDKeyframeTools"
+    bl_category = "MMD"
+    bl_order = 1001
+    bl_options = {'DEFAULT_CLOSED'}
 
     def draw(self, context):
         layout = self.layout
@@ -141,16 +144,17 @@ classes = [
 
 
 def register():
-    for cls in classes:
-        bpy.utils.register_class(cls)
-    bpy.types.Scene.kf_include_children = BoolProperty(
-        name="同时处理子级",
-        description="同时处理子级相机",
-        default=True,
-    )
+    from ._registration import register_classes
+    register_classes(classes)
+    if not hasattr(bpy.types.Scene, 'kf_include_children'):
+        bpy.types.Scene.kf_include_children = BoolProperty(
+            name="同时处理子级",
+            description="同时处理子级相机",
+            default=True,
+        )
 
 
 def unregister():
-    del bpy.types.Scene.kf_include_children
-    for cls in reversed(classes):
-        bpy.utils.unregister_class(cls)
+    from ._registration import remove_scene_property, unregister_classes
+    remove_scene_property('kf_include_children')
+    unregister_classes(classes)

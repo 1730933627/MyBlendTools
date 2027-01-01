@@ -258,7 +258,9 @@ class MMD_PT_VertexGroupPanel(Panel):
     bl_label = "顶点组工具"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
-    bl_category = "MMD工具"
+    bl_idname = "YANLIN_PT_MMDVertexGroup"
+    bl_category = "MMD"
+    bl_order = 1003
     bl_options = {'DEFAULT_CLOSED'}
 
     def draw(self, context):
@@ -333,12 +335,13 @@ classes = [
 
 
 def register():
-    for cls in classes:
-        bpy.utils.register_class(cls)
-    bpy.types.Scene.vg_tool_props = PointerProperty(type=VG_ToolProps)
+    from ._registration import register_classes
+    register_classes(classes)
+    if not hasattr(bpy.types.Scene, 'vg_tool_props'):
+        bpy.types.Scene.vg_tool_props = PointerProperty(type=VG_ToolProps)
 
 
 def unregister():
-    del bpy.types.Scene.vg_tool_props
-    for cls in reversed(classes):
-        bpy.utils.unregister_class(cls)
+    from ._registration import remove_scene_property, unregister_classes
+    remove_scene_property('vg_tool_props')
+    unregister_classes(classes)

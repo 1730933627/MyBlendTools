@@ -154,6 +154,9 @@
         <!--分割线：隔开头部和下方状态内容-->
         <hr class="divider">
 
+        <!--复用已有的 __MODE__ 占位符，不新增Python变量-->
+        <div id="backendRunMode" style="display:none">__MODE__</div>
+
         <div class="status-row">
             <span class="label">服务状态</span>
             <span class="value" data-bind="running">__STATUS_TAG__</span>
@@ -198,7 +201,7 @@
             <span class="label">剩余秒数</span>
             <span class="value" data-bind="eta_seconds">__ETA_SECONDS__ s</span>
         </div>
-        <div class="ws-state" id="wsConnState">WebSocket：连接中…</div>
+        <div class="ws-state" id="wsConnState"></div>
     </div>
 
 <script>
@@ -228,10 +231,13 @@ let ws = null;
 let reconnectTimer = null;
 const wsConnState = document.getElementById("wsConnState");
 
+// 读取页面渲染时注入的 __MODE__
+const backendMode = document.getElementById("backendRunMode").textContent.trim();
+
 function getWsUrl(){
     const loc = window.location;
+    // http→ws，https→wss
     const proto = loc.protocol === "https:" ? "wss:" : "ws:";
-    // WS端口固定8766
     return `${proto}//${loc.hostname}:8766`;
 }
 
@@ -243,7 +249,7 @@ function connectWs(){
     ws = new WebSocket(getWsUrl());
 
     ws.onopen = ()=>{
-        wsConnState.textContent = "WebSocket：已连接";
+        wsConnState.textContent = "WebSocket：已连接（WS模式）";
     };
 
     ws.onmessage = (evt)=>{
@@ -252,14 +258,13 @@ function connectWs(){
     };
 
     ws.onclose = ()=>{
-        wsConnState.textContent = "WebSocket：已断开，即将重连";
-        // 自动重连
+        wsConnState.textContent = "WebSocket：已断开";
         clearTimeout(reconnectTimer);
-        reconnectTimer = setTimeout(connectWs,2000);
+        reconnectTimer = setTimeout(connectWs,3000);
     };
 
     ws.onerror = (err)=>{
-        wsConnState.textContent = "WebSocket：连接错误";
+        wsConnState.textContent = "WebSocket：连接错误，请确认插件模式=WS并启动";
     };
 }
 
@@ -288,8 +293,12 @@ function renderState(st){
     document.querySelector('[data-bind="eta_seconds"]').textContent = st.eta_seconds.toFixed(1)+" s";
 }
 
-// 页面打开就连接ws
-connectWs();
+// 只有WS模式才发起WebSocket连接；HTTP模式不建立ws连接
+if(backendMode === "WS"){
+    connectWs();
+}else{
+    wsConnState.textContent = "当前HTTP模式，请手动刷新页面获取最新状态";
+}
 
 // 页面卸载清理
 window.addEventListener('beforeunload',()=>{

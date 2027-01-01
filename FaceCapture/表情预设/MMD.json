@@ -1,0 +1,34 @@
+{
+  "name": "MMD",
+  "binocular": {
+    "target": ["まばたき"],
+    "threshold": 0.1
+  },
+  "mapping": {
+    "eyeBlinkLeft": ["ウィンク", "ウィンク2", "まばたき"],
+    "eyeBlinkRight": ["ウィンク右", "ウィンク2右", "まばたき"],
+    "eyeSquintLeft": ["笑い", "じと目"],
+    "eyeSquintRight": ["笑い", "じと目"],
+    "eyeWideLeft": ["びっくり"],
+    "eyeWideRight": ["びっくり"],
+    "browDownLeft": ["怒り", "真面目", "下"],
+    "browDownRight": ["怒り", "真面目", "下"],
+    "browInnerUp": ["困る", "にこり"],
+    "browOuterUpLeft": ["上"],
+    "browOuterUpRight": ["上"],
+    "mouthSmileLeft": ["にやり", "にやり2", "にっこり", "口角上げ"],
+    "mouthSmileRight": ["にやり", "にやり2", "にっこり", "口角上げ"],
+    "mouthFrownLeft": ["口角下げ"],
+    "mouthFrownRight": ["口角下げ"],
+    "jawOpen": ["あ"],
+    "mouthClose": ["ん"],
+    "mouthStretchLeft": ["口横広げ", "い"],
+    "mouthStretchRight": ["口横広げ", "い"],
+    "mouthPucker": ["う"],
+    "mouthLowerDownLeft": ["え"],
+    "mouthLowerDownRight": ["え"],
+    "mouthFunnel": ["お"],
+    "mouthRollUpper": ["歯無し上"],
+    "mouthRollLower": ["歯無し下"]
+  }
+}
